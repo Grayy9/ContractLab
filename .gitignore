@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.coverage
+.coverage.*
+htmlcov/
+runs/
+.env
+.streamlit/secrets.toml
+.idea/
+.vscode/

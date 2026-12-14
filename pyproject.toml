@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "contractlab"
+version = "0.1.0"
+description = "Python 契约分析与测试覆盖率实验平台"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "icontract==2.7.3",
+    "crosshair-tool==0.0.118",
+    "coverage==7.18.0",
+    "graphviz==0.21",
+    "streamlit==1.68.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["contractlab*", "samples*"]
