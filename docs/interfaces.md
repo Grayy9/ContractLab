@@ -15,6 +15,7 @@
 
 ## 生成与回放
 
+- Windows 下建议 B 使用 `[sys.executable, "-X", "utf8", "-m", "crosshair", ...]` 并以 UTF-8 读取子进程输出，让含中文的路径与契约诊断准确显示。
 - 策略取 `manual`、`random` 或 `symbolic`。`limit` 限制有效且去重后的输入数。用 `sample.accepts(args)` 检查参数集合和整数范围。候选输入按 `sample.domain` 的键顺序去重，合并其 `sources`。
 - `GenerationResult.diagnostics` 保留 `cover` 和 `check` 各自的原始诊断。超时和工具错误保留已有样例。调用失败可抛异常，调度器记录失败阶段。
 - `replay` 按传入顺序返回等长结果。`violation` 表示捕获到契约异常，此时 `actual` 可为空。`error` 表示执行环境或工具故障。每次回放独立采集目标函数的行号和分支对，沿用 coverage.py 的原始文件行号。
