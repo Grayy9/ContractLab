@@ -1,0 +1,5 @@
+[
+  {"sample_id": "grade", "variant": "buggy", "args": {"score": 50}, "sources": ["manual"]},
+  {"sample_id": "grade", "variant": "buggy", "args": {"score": 80}, "sources": ["manual"]},
+  {"sample_id": "grade", "variant": "buggy", "args": {"score": 60}, "sources": ["check"]}
+]
