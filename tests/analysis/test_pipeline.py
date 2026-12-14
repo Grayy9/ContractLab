@@ -3,9 +3,13 @@ import unittest
 from dataclasses import replace
 from unittest.mock import Mock, patch
 
-from contractlab.models import Case, Diagnostic, ExecutionResult, GenerationResult
+from contractlab.models import Case, CaseResult, Diagnostic, ExecutionResult, GenerationResult
 from contractlab.pipeline import run_pair, run_sample
 from samples import catalog
+
+
+def replay_stub(sample, cases):
+    return ExecutionResult([CaseResult(case, True, True, "pass") for case in cases])
 
 
 class PipelineTests(unittest.TestCase):
@@ -22,7 +26,7 @@ class PipelineTests(unittest.TestCase):
             elapsed_s=1.25,
         )
         self.generation.generate.return_value = self.generated
-        self.execution.replay.return_value = ExecutionResult([])
+        self.execution.replay.side_effect = replay_stub
         self.enterContext(patch.dict(sys.modules, {
             "contractlab.generation": self.generation,
             "contractlab.execution": self.execution,
@@ -45,13 +49,35 @@ class PipelineTests(unittest.TestCase):
 
     def test_replay_failure_keeps_generation_and_allows_second_version(self):
         self.generated.diagnostics.append(Diagnostic("cover", "timeout", "deadline"))
-        self.execution.replay.side_effect = [RuntimeError("replay"), ExecutionResult([])]
+        fixed_cases = [replace(case, variant="fixed") for case in self.generated.cases]
+        self.execution.replay.side_effect = [RuntimeError("replay"), replay_stub(self.fixed, fixed_cases)]
         first, second = run_pair(self.buggy, self.fixed, "symbolic", 0, 10)
         self.assertEqual(first.failed_stage, "execution")
         self.assertEqual(first.generation.diagnostics[1].status, "timeout")
         self.assertIn("RuntimeError: replay", first.error)
         self.assertIsNone(second.failed_stage)
         self.assertIsNotNone(second.execution)
+
+    def test_destructive_replay_does_not_change_the_original_or_paired_inputs(self):
+        def replay(sample, cases):
+            if sample.variant == "buggy":
+                cases.pop(0)
+                cases[0].args["score"] = 42
+                raise RuntimeError("replay interrupted")
+            return replay_stub(sample, cases)
+
+        self.execution.replay.side_effect = replay
+        first, second = run_pair(self.buggy, self.fixed, "symbolic", 0, 10)
+        for report in (first, second):
+            self.assertEqual([case.args["score"] for case in report.generation.cases], [60, 0])
+
+    def test_missing_or_reordered_replay_results_are_a_stage_failure(self):
+        for cases in ([], self.generated.cases[::-1]):
+            self.execution.replay.side_effect = [replay_stub(self.buggy, cases)]
+            report = run_sample(self.buggy, "symbolic", 0, 2)
+            self.assertEqual(report.failed_stage, "execution")
+            self.assertIsNone(report.execution)
+            self.assertEqual(len(report.generation.cases), 2)
 
     def test_failed_generation_never_runs_an_unpaired_fixed_version(self):
         self.generation.generate.side_effect = TimeoutError("timeout")

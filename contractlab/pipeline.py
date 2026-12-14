@@ -9,7 +9,7 @@ from typing import get_args
 from uuid import uuid4
 
 from contractlab.analysis import analyze
-from contractlab.models import GenerationResult, RunReport, Sample, Strategy
+from contractlab.models import Case, GenerationResult, RunReport, Sample, Strategy, Variant
 
 STRATEGIES = get_args(Strategy.__value__)
 
@@ -38,6 +38,10 @@ def run_sample(sample: Sample, strategy: Strategy, seed: int, limit: int) -> Run
     return _run(sample, strategy, seed, limit)
 
 
+def _copy_cases(cases: list[Case], variant: Variant | None = None) -> list[Case]:
+    return [replace(case, variant=variant or case.variant, args=case.args.copy()) for case in cases]
+
+
 def _run(
     sample: Sample, strategy: Strategy, seed: int, limit: int, *, reuse: RunReport | None = None
 ) -> RunReport:
@@ -61,13 +65,13 @@ def _run(
             if reuse.generation is None:
                 raise ValueError(f"配对运行 {reuse.run_id} 未生成可复用的输入")
             # Only the original run owns the tool diagnostics and generation time.
-            report.generation = GenerationResult([
-                replace(case, variant=sample.variant, args=case.args.copy())
-                for case in reuse.generation.cases
-            ])
+            report.generation = GenerationResult(_copy_cases(reuse.generation.cases, sample.variant))
         stage = "execution"
         runner = import_module("contractlab.execution")
-        report.execution = runner.replay(sample, report.generation.cases)
+        result = runner.replay(sample, _copy_cases(report.generation.cases))
+        if [row.case for row in result.results] != report.generation.cases:
+            raise ValueError("回放结果与生成用例的数量、内容或顺序不一致")
+        report.execution = result
     except Exception as error:
         report.failed_stage = stage
         report.error = describe_error(error)
