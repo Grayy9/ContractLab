@@ -5,11 +5,8 @@ import tokenize
 from importlib.util import find_spec
 from pathlib import Path
 
+from contractlab.analysis.flow import SourceAnalysisError, build_flow
 from contractlab.models import Contract, FunctionInfo, Sample
-
-
-class SourceAnalysisError(ValueError):
-    """样本路径或源码结构无法解析。"""
 
 
 def analyze(sample: Sample) -> FunctionInfo:
@@ -73,5 +70,5 @@ def analyze_path(path: str | Path, function_name: str, *, module: str = "") -> F
         end_line=end_line,
         source="\n".join(source.splitlines()[first_line - 1:end_line]),
         contracts=_contracts(function),
-        branches=(),
+        branches=build_flow(function).branches,
     )

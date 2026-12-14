@@ -1,5 +1,6 @@
 """Static source analysis entry points."""
 
-from .parser import SourceAnalysisError, analyze, analyze_path
+from .flow import SourceAnalysisError, control_flow
+from .parser import analyze, analyze_path
 
-__all__ = ["SourceAnalysisError", "analyze", "analyze_path"]
+__all__ = ["SourceAnalysisError", "analyze", "analyze_path", "control_flow"]
