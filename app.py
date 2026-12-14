@@ -81,9 +81,10 @@ def show_run(report: RunReport, group: tuple[RunReport, ...]) -> None:
 
 def workspace(samples: dict[tuple[str, str], Sample]) -> None:
     titles = {sample.sample_id: sample.title for sample in samples.values()}
+    sample_ids = sorted(titles, key=lambda name: name != "grade")
     with st.sidebar:
         st.header("ContractLab", anchor=False)
-        sample_id = st.selectbox("测试样本", list(titles), format_func=titles.get, key="sample")
+        sample_id = st.selectbox("测试样本", sample_ids, format_func=titles.get, key="sample")
         strategy = st.radio("输入策略", STRATEGIES, format_func=METHODS.get, key="strategy")
         seed = st.number_input("随机种子", min_value=0, value=0, disabled=strategy != "random", key="seed")
         limit = st.number_input("用例上限", min_value=1, value=10, key="limit")
@@ -113,6 +114,11 @@ def workspace(samples: dict[tuple[str, str], Sample]) -> None:
                 group = run_pair(samples[sample_id, "buggy"], samples[sample_id, "fixed"], strategy, seed, limit)
             else:
                 group = (run_sample(sample, strategy, seed, limit),)
+                # A single run supersedes the pair on both sides of the version switch.
+                previous = records.get((settings, variant), ())
+                if len(previous) == 2:
+                    for result in previous:
+                        del records[settings, result.sample.variant]
             for result in group:
                 records[settings, result.sample.variant] = group
         except (KeyError, ValueError) as error:
@@ -133,11 +139,11 @@ def workspace(samples: dict[tuple[str, str], Sample]) -> None:
 
 def main() -> None:
     st.set_page_config(page_title="ContractLab · 契约实验", page_icon=":material/experiment:", layout="wide")
-    try:
-        samples = catalog()
-    except (ImportError, ValueError, SyntaxError) as error:
-        st.error(f"载入样本失败。{describe_error(error)}")
-        return
+
+    def skipped(module: str, error: Exception) -> None:
+        st.sidebar.warning(f"已跳过 {module}。{describe_error(error)}")
+
+    samples = catalog(on_error=skipped)
     if samples:
         workspace(samples)
     else:

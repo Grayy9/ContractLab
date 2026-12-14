@@ -4,7 +4,9 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from importlib import import_module
 from pathlib import Path
+from pkgutil import ModuleInfo
 from unittest.mock import Mock, patch
 
 from streamlit.testing.v1 import AppTest
@@ -70,6 +72,32 @@ class AppTests(unittest.TestCase):
         app.number_input(key="seed").set_value(7).run()
         self.assertEqual(self.reporting.render_report.call_count, 2)
         self.assertFalse(app.exception)
+
+    def test_single_run_supersedes_old_pair_when_switching_versions(self):
+        app = self.app
+        app.button(key="pair").click().run()
+        app.button(key="run").click().run()
+        self.assertEqual(app.button(key="export").label, "导出记录")
+        app.segmented_control(key="variant").set_value("fixed").run()
+        self.assertFalse(app.exception)
+        self.assertEqual(self.reporting.render_report.call_count, 2)
+        self.assertNotIn("#07825F", app.get("graphviz_chart")[0].proto.spec)
+
+    def test_import_failure_allows_switching_between_healthy_samples(self):
+        modules = [ModuleInfo(None, f"samples.{name}", False) for name in ("bad", "temperature", "grade")]
+
+        def load(name):
+            if name == "samples.bad":
+                raise RuntimeError("sample import failed")
+            return import_module(name)
+
+        with patch("samples.iter_modules", return_value=modules), patch("samples.import_module", side_effect=load):
+            app = AppTest.from_file(ROOT / "app.py", default_timeout=15).run()
+            self.assertIn("samples.bad", app.sidebar.warning[0].value)
+            self.assertIn("is_pass", app.code[0].value)
+            app.selectbox(key="sample").select("temperature").run()
+            self.assertIn("is_comfortable", app.code[0].value)
+            self.assertFalse(app.exception)
 
     def test_graphviz_preview_is_valid_dot_before_and_after_switching(self):
         app = self.app
