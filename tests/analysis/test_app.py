@@ -10,7 +10,7 @@ from unittest.mock import Mock, patch
 from streamlit.testing.v1 import AppTest
 
 from contractlab.cli import main
-from contractlab.models import Case, CaseResult, ExecutionResult, GenerationResult
+from contractlab.models import Case, CaseResult, Coverage, ExecutionResult, GenerationResult
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -33,8 +33,11 @@ class AppTests(unittest.TestCase):
 
     @staticmethod
     def replay(sample, cases):
-        return ExecutionResult([CaseResult(case, value, value, "pass")
-                                for case, value in zip(cases, (False, True), strict=True)])
+        rows = [CaseResult(case, value, value, "pass")
+                for case, value in zip(cases, (False, True), strict=True)]
+        line = 11 if sample.variant == "buggy" else 19
+        return ExecutionResult(rows, Coverage([line, line + 1, line + 2], [],
+                                              [(line, line + 1), (line, line + 2)], []))
 
     def test_cli_and_app_produce_matching_reports(self):
         app = self.app
@@ -42,6 +45,9 @@ class AppTests(unittest.TestCase):
         app.button(key="run").click().run()
         self.assertFalse(app.exception)
         ui_report = self.reporting.render_report.call_args.args[0]
+        dot = app.get("graphviz_chart")[0].proto.spec
+        self.assertRegex(dot, r'11 -> 12 .*#07825F')
+        self.assertTrue(any("2/2 条" in caption.value for caption in app.caption))
         with tempfile.TemporaryDirectory() as directory, redirect_stdout(io.StringIO()):
             self.assertEqual(main(["--sample", "grade", "--limit", "2", "--output", directory]), 0)
             cli_report, output = self.reporting.export_report.call_args.args
@@ -64,6 +70,16 @@ class AppTests(unittest.TestCase):
         app.number_input(key="seed").set_value(7).run()
         self.assertEqual(self.reporting.render_report.call_count, 2)
         self.assertFalse(app.exception)
+
+    def test_graphviz_preview_is_valid_dot_before_and_after_switching(self):
+        app = self.app
+        static_dot = app.get("graphviz_chart")[0].proto.spec
+        self.assertIn('11 -> 12', static_dot)
+        app.button(key="pair").click().run()
+        app.segmented_control(key="variant").set_value("fixed").run()
+        fixed_dot = app.get("graphviz_chart")[0].proto.spec
+        self.assertRegex(fixed_dot, r'19 -> 20 .*#07825F')
+        self.assertNotIn('11 -> 12', fixed_dot)
 
     def test_failed_generation_does_not_block_another_sample(self):
         app = self.app

@@ -5,9 +5,9 @@ from pathlib import Path
 
 import streamlit as st
 
-from contractlab.analysis import SourceAnalysisError, analyze
+from contractlab.analysis import SourceAnalysisError, analyze, dot_source
 from contractlab.batch import save_batch
-from contractlab.models import FunctionInfo, RunReport, Sample
+from contractlab.models import Coverage, FunctionInfo, RunReport, Sample
 from contractlab.pipeline import STRATEGIES, describe_error, run_pair, run_sample
 from samples import catalog
 
@@ -29,8 +29,8 @@ def show_source(info: FunctionInfo) -> None:
         st.markdown(f"**{kind}**　`L{contract.line}`　`{contract.expression}`")
 
 
-def show_analysis(info: FunctionInfo) -> None:
-    source, flow = st.columns([1.4, 1], gap="medium")
+def show_analysis(info: FunctionInfo, coverage: Coverage | None = None) -> None:
+    source, flow = st.columns([1.1, 1], gap="medium")
     with source:
         show_source(info)
     with flow:
@@ -40,6 +40,16 @@ def show_analysis(info: FunctionInfo) -> None:
             st.caption(f"真 → {branch.true_line} 行　　假 → {branch.false_line} 行")
         if not info.branches:
             st.caption("该函数没有条件分支。")
+        executed = tuple(coverage.executed_branches) if coverage else ()
+        missing = tuple(coverage.missing_branches) if coverage else ()
+        dot, unknown = dot_source(info, coverage)
+        st.graphviz_chart(dot, width="stretch", height=340, alt="函数控制流图及实测分支覆盖")
+        if coverage:
+            total = len(executed) + len(missing)
+            st.caption(f"函数级分支覆盖　{len(executed)}/{total} 条" if total
+                       else "函数级分支覆盖　该函数没有可统计的条件分支。")
+        if unknown:
+            st.caption(f"无法映射到静态图的原始覆盖分支　{unknown}")
 
 
 def show_run(report: RunReport, group: tuple[RunReport, ...]) -> None:
@@ -113,7 +123,8 @@ def workspace(samples: dict[tuple[str, str], Sample]) -> None:
     try:
         info = report.analysis if report else analyze(sample)
         if info:
-            show_analysis(info)
+            coverage = report.execution.coverage if report and report.execution else None
+            show_analysis(info, coverage)
     except SourceAnalysisError as error:
         st.error(str(error))
     if report:
