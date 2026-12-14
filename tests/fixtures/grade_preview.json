@@ -1,0 +1,168 @@
+{
+  "buggy": {
+    "start_line": 10,
+    "source_sha256": "334706857cefdedcff54939b60ba024424ecba421f3d579976446a893c8fe7ea",
+    "steps": [
+      {
+        "score": 50,
+        "expected": false,
+        "actual": false,
+        "verdict": "pass",
+        "coverage": {
+          "executed_lines": [
+            11,
+            13
+          ],
+          "missing_lines": [
+            12
+          ],
+          "executed_branches": [
+            [
+              11,
+              13
+            ]
+          ],
+          "missing_branches": [
+            [
+              11,
+              12
+            ]
+          ]
+        }
+      },
+      {
+        "score": 80,
+        "expected": true,
+        "actual": true,
+        "verdict": "pass",
+        "coverage": {
+          "executed_lines": [
+            11,
+            12,
+            13
+          ],
+          "missing_lines": [],
+          "executed_branches": [
+            [
+              11,
+              12
+            ],
+            [
+              11,
+              13
+            ]
+          ],
+          "missing_branches": []
+        }
+      },
+      {
+        "score": 60,
+        "expected": true,
+        "actual": null,
+        "verdict": "violation",
+        "coverage": {
+          "executed_lines": [
+            11,
+            12,
+            13
+          ],
+          "missing_lines": [],
+          "executed_branches": [
+            [
+              11,
+              12
+            ],
+            [
+              11,
+              13
+            ]
+          ],
+          "missing_branches": []
+        }
+      }
+    ]
+  },
+  "fixed": {
+    "start_line": 18,
+    "source_sha256": "55a03a2b89aebae2ad2089816cd31a40cac79bab0196b39aac803c22c0a0c83e",
+    "steps": [
+      {
+        "score": 50,
+        "expected": false,
+        "actual": false,
+        "verdict": "pass",
+        "coverage": {
+          "executed_lines": [
+            19,
+            21
+          ],
+          "missing_lines": [
+            20
+          ],
+          "executed_branches": [
+            [
+              19,
+              21
+            ]
+          ],
+          "missing_branches": [
+            [
+              19,
+              20
+            ]
+          ]
+        }
+      },
+      {
+        "score": 80,
+        "expected": true,
+        "actual": true,
+        "verdict": "pass",
+        "coverage": {
+          "executed_lines": [
+            19,
+            20,
+            21
+          ],
+          "missing_lines": [],
+          "executed_branches": [
+            [
+              19,
+              20
+            ],
+            [
+              19,
+              21
+            ]
+          ],
+          "missing_branches": []
+        }
+      },
+      {
+        "score": 60,
+        "expected": true,
+        "actual": true,
+        "verdict": "pass",
+        "coverage": {
+          "executed_lines": [
+            19,
+            20,
+            21
+          ],
+          "missing_lines": [],
+          "executed_branches": [
+            [
+              19,
+              20
+            ],
+            [
+              19,
+              21
+            ]
+          ],
+          "missing_branches": []
+        }
+      }
+    ]
+  }
+}
