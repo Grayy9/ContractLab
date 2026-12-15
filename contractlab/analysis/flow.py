@@ -22,6 +22,10 @@ def build_flow(function: ast.FunctionDef) -> ControlFlow:
     branches = []
     links = {}
 
+    def executable(body: list[ast.stmt]) -> list[ast.stmt]:
+        # Bare annotations generate no bytecode or coverage events.
+        return [stmt for stmt in body if not isinstance(stmt, ast.AnnAssign) or stmt.value is not None]
+
     def visit_block(body: list[ast.stmt], continuation: int) -> bool:
         """Return whether execution can reach the end of this block."""
         for index, statement in enumerate(body):
@@ -33,13 +37,15 @@ def build_flow(function: ast.FunctionDef) -> ControlFlow:
                 links[line] = exit_line
                 return False
             if isinstance(statement, ast.If):
-                yes = statement.body[0].lineno
-                no = statement.orelse[0].lineno if statement.orelse else following
+                positive = executable(statement.body)
+                negative = executable(statement.orelse)
+                yes = positive[0].lineno if positive else following
+                no = negative[0].lineno if negative else following
                 if yes == line:
                     raise SourceAnalysisError(f"第 {line} 行请将条件与分支体分行书写")
                 branches.append(Branch(line, ast.unparse(statement.test), yes, no))
-                true_continues = visit_block(statement.body, following)
-                false_continues = visit_block(statement.orelse, following)
+                true_continues = visit_block(positive, following)
+                false_continues = visit_block(negative, following)
                 if not true_continues and not false_continues:
                     return False
             elif isinstance(statement, (ast.Assign, ast.AnnAssign, ast.AugAssign, ast.Expr, ast.Pass)):
@@ -48,7 +54,7 @@ def build_flow(function: ast.FunctionDef) -> ControlFlow:
                 raise SourceAnalysisError(f"第 {line} 行暂不支持 {type(statement).__name__}")
         return True
 
-    body = function.body[1:] if ast.get_docstring(function) is not None else function.body
+    body = executable(function.body[1:] if ast.get_docstring(function) is not None else function.body)
     links[function.lineno] = body[0].lineno if body else exit_line
     visit_block(body, exit_line)
     return ControlFlow(tuple(branches), links)

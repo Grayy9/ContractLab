@@ -8,7 +8,7 @@ from pathlib import Path
 from contractlab.analysis import analyze
 from contractlab.batch import save_batch
 from contractlab.models import RunReport, Sample, Variant
-from contractlab.pipeline import STRATEGIES, run_pair, run_sample
+from contractlab.pipeline import STRATEGIES, describe_error, run_pair, run_sample
 from samples import catalog
 
 
@@ -57,8 +57,11 @@ def main(argv: list[str] | None = None) -> int:
     if options.seed < 0 or options.limit < 1:
         parser.error("seed 须为非负整数，limit 须为正整数")
 
+    def skipped(module: str, error: Exception) -> None:
+        print(f"已跳过 {module}。{describe_error(error)}", file=sys.stderr)
+
     try:
-        samples = catalog()
+        samples = catalog(on_error=skipped)
         ids = EXPERIMENT_SAMPLES if options.experiment else (options.sample,)
         versions = ("buggy", "fixed") if options.experiment or options.variant == "both" else (options.variant,)
         missing = [f"{s}/{v}" for s in ids for v in versions if (s, v) not in samples]
