@@ -6,6 +6,7 @@ import unittest
 from collections import Counter
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
+from importlib import import_module
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -39,6 +40,24 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(main(["--analyze", "--variant", "both", "--output", str(self.root)]), 0)
         for text in ("score > 60", "score >= 60", "require", "ensure"):
             self.assertIn(text, self.stdout.getvalue())
+        self.generation.generate.assert_not_called()
+        self.assertFalse(list(self.root.iterdir()))
+
+    def test_unrelated_import_failure_only_blocks_requests_for_the_missing_sample(self):
+        def load(name):
+            if name == "samples.temperature":
+                raise RuntimeError("sample import failed")
+            return import_module(name)
+
+        with patch("samples.import_module", side_effect=load):
+            self.assertEqual(main(["--analyze", "--sample", "grade"]), 0)
+            self.assertIn("is_pass", self.stdout.getvalue())
+            self.assertIn("samples.temperature", self.stderr.getvalue())
+            self.assertIn("sample import failed", self.stderr.getvalue())
+            with self.assertRaises(SystemExit) as error:
+                main(["--sample", "temperature", "--output", str(self.root)])
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn("缺少样本 temperature/buggy", self.stderr.getvalue())
         self.generation.generate.assert_not_called()
         self.assertFalse(list(self.root.iterdir()))
 
