@@ -1,0 +1,77 @@
+import io
+import json
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from streamlit.testing.v1 import AppTest
+
+from contractlab.cli import main
+from contractlab.models import Case, CaseResult, ExecutionResult, GenerationResult
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class AppTests(unittest.TestCase):
+    def setUp(self):
+        rows = json.loads((ROOT / "tests/fixtures/grade.json").read_text(encoding="utf-8"))
+        cases = [Case(**{**row, "sources": tuple(row["sources"])}) for row in rows[:2]]
+        self.generation, self.execution, self.reporting = Mock(), Mock(), Mock()
+        self.generation.generate.return_value = GenerationResult(cases)
+        self.execution.replay.side_effect = self.replay
+        self.enterContext(patch.dict(sys.modules, {
+            "contractlab.generation": self.generation,
+            "contractlab.execution": self.execution,
+            "contractlab.reporting": self.reporting,
+        }))
+        self.app = AppTest.from_file(ROOT / "app.py", default_timeout=15).run()
+        self.assertFalse(self.app.exception)
+
+    @staticmethod
+    def replay(sample, cases):
+        return ExecutionResult([CaseResult(case, value, value, "pass")
+                                for case, value in zip(cases, (False, True), strict=True)])
+
+    def test_cli_and_app_produce_matching_reports(self):
+        app = self.app
+        app.number_input(key="limit").set_value(2).run()
+        app.button(key="run").click().run()
+        self.assertFalse(app.exception)
+        ui_report = self.reporting.render_report.call_args.args[0]
+        with tempfile.TemporaryDirectory() as directory, redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["--sample", "grade", "--limit", "2", "--output", directory]), 0)
+            cli_report, output = self.reporting.export_report.call_args.args
+            self.assertEqual(output.name, cli_report.run_id)
+            self.assertTrue(output.is_dir())
+        self.assertNotEqual(ui_report.run_id, cli_report.run_id)
+        for field in ("sample", "strategy", "limit", "seed", "analysis", "generation", "execution"):
+            self.assertEqual(getattr(ui_report, field), getattr(cli_report, field))
+
+    def test_switching_versions_reuses_pair_and_changing_settings_hides_old_result(self):
+        app = self.app
+        app.button(key="pair").click().run()
+        self.assertIn("if score > 60", app.code[0].value)
+        app.segmented_control(key="variant").set_value("fixed").run()
+        self.assertIn("if score >= 60", app.code[0].value)
+        self.assertEqual(self.reporting.render_report.call_args.args[0].sample.variant, "fixed")
+        self.generation.generate.assert_called_once()
+        self.assertEqual(self.execution.replay.call_count, 2)
+        app.radio(key="strategy").set_value("random").run()
+        app.number_input(key="seed").set_value(7).run()
+        self.assertEqual(self.reporting.render_report.call_count, 2)
+        self.assertFalse(app.exception)
+
+    def test_failed_generation_does_not_block_another_sample(self):
+        app = self.app
+        self.generation.generate.side_effect = TimeoutError("example timeout")
+        app.button(key="run").click().run()
+        self.assertIn("example timeout", app.error[0].value)
+        self.reporting.render_report.assert_not_called()
+        app.selectbox(key="sample").select("temperature").run()
+        self.assertFalse(app.exception)
+        self.assertFalse(app.error)
+        self.assertIn("is_comfortable", app.code[0].value)
