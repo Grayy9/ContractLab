@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 
 from contractlab.batch import save_batch
 from contractlab.cli import EXPERIMENT_SAMPLES, main
-from contractlab.models import ExecutionResult, GenerationResult
+from contractlab.models import Case, CaseResult, Diagnostic, ExecutionResult, GenerationResult
 from contractlab.pipeline import run_sample
 from samples import catalog
 
@@ -23,13 +23,26 @@ class BatchTests(unittest.TestCase):
         self.stdout = self.enterContext(redirect_stdout(io.StringIO()))
         self.stderr = self.enterContext(redirect_stderr(io.StringIO()))
         self.generation, self.execution, self.reporting = Mock(), Mock(), Mock()
-        self.generation.generate.return_value = GenerationResult([])
-        self.execution.replay.return_value = ExecutionResult([])
+        self.generation.generate.side_effect = self.generate
+        self.execution.replay.side_effect = self.replay
         self.enterContext(patch.dict(sys.modules, {
             "contractlab.generation": self.generation,
             "contractlab.execution": self.execution,
             "contractlab.reporting": self.reporting,
         }))
+
+    @staticmethod
+    def generate(sample, strategy, seed, limit):
+        source = "cover" if strategy == "symbolic" else strategy
+        return GenerationResult([Case(sample.sample_id, sample.variant, {"score": 50}, (source,))])
+
+    @staticmethod
+    def replay(sample, cases):
+        return ExecutionResult([CaseResult(case, False, False, "pass") for case in cases])
+
+    def fail_first_replay(self, sample, cases):
+        self.execution.replay.side_effect = self.replay
+        raise RuntimeError("broken replay")
 
     def manifest(self):
         paths = list(self.root.glob("*/manifest.json"))
@@ -67,7 +80,7 @@ class BatchTests(unittest.TestCase):
         for name in EXPERIMENT_SAMPLES:
             for variant in ("buggy", "fixed"):
                 registry[name, variant] = replace(registry["grade", variant], sample_id=name)
-        self.execution.replay.side_effect = [RuntimeError("first run")] + [ExecutionResult([])] * 119
+        self.execution.replay.side_effect = self.fail_first_replay
         with patch("contractlab.cli.catalog", return_value=registry):
             code = main(["--experiment", "--output", str(self.root)])
         self.assertEqual(code, 1)
@@ -80,6 +93,7 @@ class BatchTests(unittest.TestCase):
         runs = data["runs"]
         self.assertEqual(runs[0]["failed_stage"], "execution")
         self.assertTrue(all(not r["failed_stage"] for r in runs[1:]))
+        self.assertTrue(all(r["case_count"] == 1 for r in runs))
         self.assertEqual({r["sample_id"] for r in runs}, set(EXPERIMENT_SAMPLES))
         self.assertEqual(len({r["run_id"] for r in runs}), 120)
         self.assertEqual(Counter(r["strategy"] for r in runs), {"random": 100, "manual": 10, "symbolic": 10})
@@ -89,9 +103,23 @@ class BatchTests(unittest.TestCase):
             self.assertEqual(buggy["limit"], 10)
             self.assertEqual((buggy["variant"], fixed["variant"]), ("buggy", "fixed"))
 
+    def test_empty_symbolic_pair_exits_with_failure_and_preserves_both_records(self):
+        timeout = Diagnostic("cover", "timeout", "deadline")
+        self.generation.generate.side_effect = [GenerationResult([], [timeout])]
+        code = main(["--strategy", "symbolic", "--variant", "both", "--output", str(self.root)])
+        self.assertEqual(code, 1)
+        data = self.manifest()
+        self.assertTrue(data["finished"])
+        first, second = data["runs"]
+        self.assertEqual(first["pair_id"], second["pair_id"])
+        self.assertEqual([r["failed_stage"] for r in data["runs"]], ["generation", "generation"])
+        self.assertEqual([r["case_count"] for r in data["runs"]], [0, 0])
+        self.assertIn("cover", self.stderr.getvalue())
+        self.assertIn("timeout", self.stderr.getvalue())
+
     def test_export_failure_preserves_original_error_and_partial_data(self):
         self.reporting.export_report.side_effect = OSError("cannot write report")
-        self.execution.replay.side_effect = [RuntimeError("broken replay"), ExecutionResult([])]
+        self.execution.replay.side_effect = self.fail_first_replay
         self.assertEqual(main(["--variant", "both", "--output", str(self.root)]), 1)
         first, second = self.manifest()["runs"]
         self.assertEqual(first["failed_stage"], "execution")
@@ -100,6 +128,13 @@ class BatchTests(unittest.TestCase):
         self.assertIsNotNone(first["snapshot"]["analysis"])
         self.assertEqual(second["failed_stage"], "reporting")
         self.assertIsNotNone(second["snapshot"]["execution"])
+
+    def test_generator_exception_leaves_count_unknown(self):
+        self.generation.generate.side_effect = RuntimeError("generator unavailable")
+        self.assertEqual(main(["--output", str(self.root)]), 1)
+        entry, = self.manifest()["runs"]
+        self.assertEqual(entry["failed_stage"], "generation")
+        self.assertIsNone(entry["case_count"])
 
     def test_interruption_keeps_saved_rounds(self):
         def interrupted():

@@ -35,6 +35,7 @@ def _export(report: RunReport, folder: Path, pair_id: str | None) -> dict:
     entry = {
         "pair_id": pair_id, "run_id": report.run_id, "sample_id": report.sample.sample_id,
         "variant": report.sample.variant, "strategy": report.strategy, "seed": report.seed,
+        "case_count": len(report.generation.cases) if report.generation is not None else None,
         "limit": report.limit, "failed_stage": report.failed_stage, "error": report.error,
     }
     try:

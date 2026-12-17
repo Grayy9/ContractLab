@@ -79,6 +79,35 @@ class PipelineTests(unittest.TestCase):
             self.assertIsNone(report.execution)
             self.assertEqual(len(report.generation.cases), 2)
 
+    def test_empty_pair_retains_diagnostics_without_replaying_either_version(self):
+        diagnostics = [Diagnostic("check", "unknown", "not confirmed"),
+                       Diagnostic("cover", "timeout", "deadline")]
+        self.generation.generate.return_value = GenerationResult([], diagnostics, elapsed_s=2.5)
+        first, second = run_pair(self.buggy, self.fixed, "symbolic", 0, 10)
+        for report in (first, second):
+            self.assertEqual(report.failed_stage, "generation")
+            self.assertIsNotNone(report.analysis)
+            self.assertIsNone(report.execution)
+        self.assertEqual(first.generation.diagnostics, diagnostics)
+        self.assertEqual(first.generation.elapsed_s, 2.5)
+        self.assertIn(first.run_id, second.error)
+        self.execution.replay.assert_not_called()
+
+    def test_empty_manual_selection_cannot_pass_without_executing_a_case(self):
+        self.generation.generate.return_value = GenerationResult([])
+        report = run_sample(self.buggy, "manual", 0, 10)
+        self.assertEqual(report.failed_stage, "generation")
+        self.assertIsNone(report.execution)
+
+    def test_partial_timeout_still_replays_the_available_counterexample(self):
+        timeout = Diagnostic("cover", "timeout", "deadline")
+        self.generation.generate.return_value = GenerationResult(self.generated.cases[:1], [timeout])
+        first, second = run_pair(self.buggy, self.fixed, "symbolic", 0, 10)
+        self.assertEqual(first.generation.diagnostics, [timeout])
+        for report in (first, second):
+            self.assertIsNone(report.failed_stage)
+            self.assertEqual([row.case.args for row in report.execution.results], [{"score": 60}])
+
     def test_failed_generation_never_runs_an_unpaired_fixed_version(self):
         self.generation.generate.side_effect = TimeoutError("timeout")
         first, second = run_pair(self.buggy, self.fixed, "random", 0, 1)

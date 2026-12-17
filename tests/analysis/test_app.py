@@ -14,7 +14,7 @@ from streamlit.testing.v1 import AppTest
 
 from contractlab.analysis import analyze
 from contractlab.cli import main
-from contractlab.models import Case, CaseResult, Coverage, ExecutionResult, GenerationResult
+from contractlab.models import Case, CaseResult, Coverage, Diagnostic, ExecutionResult, GenerationResult
 from samples import catalog
 
 
@@ -155,6 +155,16 @@ class AppTests(unittest.TestCase):
                 self.assertIn("重新采集", self.app.warning[0].value)
                 self.assertNotIn("#07825F", self.app.get("graphviz_chart")[0].proto.spec)
                 self.assertFalse(self.app.exception)
+
+    def test_empty_symbolic_run_shows_tool_diagnostic_without_coverage(self):
+        self.generation.generate.return_value = GenerationResult([], [Diagnostic("cover", "timeout", "deadline")])
+        app = self.app
+        app.radio(key="strategy").set_value("symbolic").run()
+        app.button(key="run").click().run()
+        self.assertFalse(app.exception)
+        self.assertIn("用例生成失败", app.error[0].value)
+        self.assertIn("deadline", app.text[0].value)
+        self.assertNotIn("#07825F", app.get("graphviz_chart")[0].proto.spec)
 
     def test_failed_generation_does_not_block_another_sample(self):
         app = self.app

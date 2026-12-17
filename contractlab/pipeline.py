@@ -61,11 +61,17 @@ def _run(
         if reuse is None:
             generator = import_module("contractlab.generation")
             report.generation = generator.generate(sample, strategy, seed, limit)
-        else:
-            if reuse.generation is None:
-                raise ValueError(f"配对运行 {reuse.run_id} 未生成可复用的输入")
+        elif reuse.generation is not None:
             # Only the original run owns the tool diagnostics and generation time.
             report.generation = GenerationResult(_copy_cases(reuse.generation.cases, sample.variant))
+        if report.generation is None or not report.generation.cases:
+            if reuse is not None:
+                raise ValueError(f"配对运行 {reuse.run_id} 未生成可复用的输入")
+            diagnostics = report.generation.diagnostics if report.generation is not None else []
+            statuses = dict.fromkeys(f"{d.tool}={d.status}" for d in diagnostics)
+            detail = f"（{'、'.join(statuses)}）" if statuses else ""
+            raise ValueError(f"未生成有效用例{detail}，已跳过回放")
+
         stage = "execution"
         runner = import_module("contractlab.execution")
         result = runner.replay(sample, _copy_cases(report.generation.cases))
