@@ -1,4 +1,4 @@
-"""Run one sample through the A, B, and C module interfaces."""
+"""Coordinate source analysis, input generation and case replay for a sample."""
 
 from __future__ import annotations
 

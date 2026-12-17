@@ -41,7 +41,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -X utf8 -m contractlab.cli --analyze --sample temperature --variant both
 ```
 
-侧栏的“运行当前版本”“配对运行”和以下命令依赖 B 的输入生成模块、C 的回放与报告模块。配对时先在错误版生成一次输入，再把相同的参数和来源交给两个版本。两版各有独立的运行编号。
+侧栏的“运行当前版本”“配对运行”和以下命令依赖 Zephyr-Leaf 的输入生成模块、pervenio42 的回放与报告模块。配对时先在错误版生成一次输入，再把相同的参数和来源交给两个版本。两版各有独立的运行编号。
 
 ```powershell
 .\.venv\Scripts\python.exe -X utf8 -m contractlab.cli --sample temperature --variant fixed --strategy random --seed 7 --limit 10
@@ -73,11 +73,11 @@ python -m venv .venv
 
 ## 代码分工
 
-| 模块 | 职责 |
-| --- | --- |
-| A · `contractlab/analysis`、`pipeline.py`、`batch.py`、`cli.py` 和 `app.py` | 静态分析、流程编排、控制流图、批量实验和交互入口 |
-| B · `contractlab/generation` | 生成人工、随机和符号输入，提取契约反例 |
-| C · `contractlab/execution` 和 `contractlab/reporting` | 回放用例，采集函数级覆盖率，汇总和导出报告 |
+| GitHub 账号 | 模块 | 职责 |
+| --- | --- | --- |
+| [Grayy9](https://github.com/Grayy9) | `contractlab/analysis`、`pipeline.py`、`batch.py`、`cli.py` 和 `app.py` | 静态分析、流程编排、控制流图、批量实验和交互入口 |
+| [Zephyr-Leaf](https://github.com/Zephyr-Leaf) | `contractlab/generation` | 生成人工、随机和符号输入，提取契约反例 |
+| [pervenio42](https://github.com/pervenio42) | `contractlab/execution` 和 `contractlab/reporting` | 回放用例，采集函数级覆盖率，汇总和导出报告 |
 
 三位成员分别维护自己的 `samples` 样本和 `tests` 测试。每次修改在独立分支完成，PR 中记录验证命令和结果。
 
