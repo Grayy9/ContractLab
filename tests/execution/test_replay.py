@@ -62,7 +62,7 @@ class ReplayTests(unittest.TestCase):
         self.assertIsNotNone(run.results[1].error)
         self.assertIn("score >= 60", run.results[1].error)
         self.assertIsNone(run.results[2].error)
-        self.assertIsNone(run.coverage)
+        self.assertIsNotNone(run.coverage)
         self.assertGreaterEqual(run.elapsed_s, 0.0)
         self.assertTrue(all(r.elapsed_s >= 0.0 for r in run.results))
 
@@ -76,7 +76,7 @@ class ReplayTests(unittest.TestCase):
     def test_empty_cases_returns_empty_execution_result(self):
         run = replay(self.buggy, [])
         self.assertEqual(run.results, [])
-        self.assertIsNone(run.coverage)
+        self.assertIsNotNone(run.coverage)
         self.assertGreaterEqual(run.elapsed_s, 0.0)
 
     def test_fail_verdict_checks_both_type_and_value(self):

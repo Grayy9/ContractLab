@@ -5,6 +5,7 @@ from __future__ import annotations
 import inspect
 import json
 import tempfile
+import warnings
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -73,7 +74,9 @@ def build_function_coverage(
     """将本次独立采集的数据导出为临时 JSON 并提取目标函数覆盖。"""
     with tempfile.TemporaryDirectory() as directory:
         json_path = Path(directory) / "coverage.json"
-        measured.json_report(morfs=[str(source_path)], outfile=str(json_path))
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", message="No data was collected.*", module="coverage")
+            measured.json_report(morfs=[str(source_path)], outfile=str(json_path))
         report_data = json.loads(json_path.read_text(encoding="utf-8"))
     return extract_function_coverage(report_data, source_path, function_key)
 
