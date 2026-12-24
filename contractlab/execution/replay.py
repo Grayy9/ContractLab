@@ -7,8 +7,13 @@ from collections.abc import Callable
 from pkgutil import resolve_name
 from typing import Any
 
+import coverage
 import icontract
 
+from contractlab.execution.coverage import (
+    build_function_coverage,
+    resolve_target_source,
+)
 from contractlab.models import Case, CaseResult, ExecutionResult, Sample, Value
 
 
@@ -67,8 +72,10 @@ def _run_case(
     oracle: Callable[..., Any],
     sample: Sample,
     case: Case,
+    measured: coverage.Coverage,
 ) -> CaseResult:
     expected = _evaluate_oracle(oracle, sample, case)
+    measured.start()
     started = time.perf_counter()
     try:
         actual = target(**dict(case.args))
@@ -95,7 +102,10 @@ def _run_case(
             error=f"{prefix} | args={case.args!r}",
             elapsed_s=elapsed,
         )
-    elapsed = time.perf_counter() - started
+    else:
+        elapsed = time.perf_counter() - started
+    finally:
+        measured.stop()
     matched = type(actual) is type(expected) and actual == expected
     return CaseResult(
         case=case,
@@ -108,15 +118,29 @@ def _run_case(
 
 
 def replay(sample: Sample, cases: list[Case]) -> ExecutionResult:
-    """按输入顺序回放所有用例，隔离单条目标异常并返回逐例判定。"""
+    """按输入顺序回放所有用例，隔离单条目标异常并独立采集函数级覆盖率。"""
     started = time.perf_counter()
     target = _load_callable(sample.target, "target", sample)
     oracle = _load_callable(sample.oracle, "oracle", sample)
     for index, case in enumerate(cases):
         _validate_case(sample, case, index)
-    results = [_run_case(target, oracle, sample, case) for case in cases]
+    source_path, func_key = resolve_target_source(target)
+    measured = coverage.Coverage(
+        branch=True,
+        data_file=None,
+        config_file=False,
+        include=[str(source_path)],
+    )
+    if cases:
+        results = [_run_case(target, oracle, sample, case, measured) for case in cases]
+    else:
+        # 空输入仍需初始化分支采集上下文，使 missing_lines 与 missing_branches 完整。
+        measured.start()
+        measured.stop()
+        results = []
+    cov = build_function_coverage(measured, source_path, func_key)
     return ExecutionResult(
         results=results,
-        coverage=None,
+        coverage=cov,
         elapsed_s=time.perf_counter() - started,
     )
